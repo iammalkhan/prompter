@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Prompter</title>
+<meta name="theme-color" content="#0e0f12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Prompter">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- Script editor -->
+<main id="home">
+  <header>
+    <h1>Prompter</h1>
+    <button id="installBtn" class="chip">Install</button>
+  </header>
+
+  <div class="scripts">
+    <select id="scriptList" aria-label="Saved scripts"></select>
+    <button id="newBtn" class="chip">New</button>
+    <button id="deleteBtn" class="chip">Delete</button>
+  </div>
+
+  <input id="title" type="text" placeholder="Title" autocomplete="off">
+  <textarea id="text" placeholder="Type or paste your script here…"></textarea>
+  <div id="stats" class="muted"></div>
+  <button id="openBtn" class="primary">Open camera</button>
+</main>
+
+<!-- Prompter -->
+<section id="stage" hidden>
+  <video id="preview" autoplay playsinline muted></video>
+
+  <div id="box">
+    <div id="scroller"><div id="content"></div></div>
+    <div id="guide"></div>
+  </div>
+
+  <div id="recBadge" hidden><i></i><span id="recTime">0:00</span></div>
+  <div id="countdown" hidden></div>
+
+  <nav id="bar">
+    <button id="backBtn" aria-label="Back to script"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="restartBtn" aria-label="Back to start"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5"/></svg></button>
+    <button id="recBtn" aria-label="Record"><span></span></button>
+    <button id="playBtn" aria-label="Play or pause scrolling"><svg viewBox="0 0 24 24"><path class="play" d="M8 5l11 7-11 7z"/><path class="pause" d="M8 5v14M16 5v14"/></svg></button>
+    <button id="flipBtn" aria-label="Switch camera"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/></svg></button>
+    <button id="settingsBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  </nav>
+
+  <div id="format" role="group" aria-label="Video shape">
+    <button data-format="auto">Auto</button>
+    <button data-format="portrait">9:16 Vertical</button>
+    <button data-format="landscape">16:9 Horizontal</button>
+  </div>
+
+  <div id="speed">
+    <button id="slower" aria-label="Slower">−</button>
+    <span id="speedVal"></span>
+    <button id="faster" aria-label="Faster">+</button>
+  </div>
+</section>
+
+<dialog id="settings">
+  <form method="dialog">
+    <div class="row-head"><h2>Settings</h2><button class="chip">Done</button></div>
+    <label>Scroll speed <output></output><input type="range" data-key="wpm" min="50" max="300" step="5" data-unit=" wpm"></label>
+    <label>Text size <output></output><input type="range" data-key="size" min="18" max="72" step="2" data-unit=" px"></label>
+    <label>Text area size <output></output><input type="range" data-key="area" min="25" max="90" step="5" data-unit="%"></label>
+    <label>Background darkness <output></output><input type="range" data-key="dim" min="0" max="90" step="5" data-unit="%"></label>
+    <label>Countdown <output></output><input type="range" data-key="countdown" min="0" max="10" step="1" data-unit=" s"></label>
+    <label class="line">Text position
+      <select data-key="position">
+        <option value="auto">Near camera (auto)</option>
+        <option value="center">Center</option>
+        <option value="left">Left (landscape)</option>
+        <option value="right">Right (landscape)</option>
+      </select>
+    </label>
+    <label class="line">Center-align text <input type="checkbox" data-key="center"></label>
+    <label class="line">Mirror front camera preview <input type="checkbox" data-key="mirrorCam"></label>
+    <label class="line">Mirror text (for glass rigs) <input type="checkbox" data-key="mirrorText"></label>
+  </form>
+</dialog>
+
+<dialog id="review">
+  <video id="playback" controls playsinline></video>
+  <div class="actions">
+    <button id="discardBtn" class="chip">Discard</button>
+    <button id="saveBtn" class="primary">Save video</button>
+  </div>
+</dialog>
+
+<dialog id="installHelp">
+  <form method="dialog">
+    <h2>Install on your phone</h2>
+    <p><b>iPhone:</b> open this page in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+    <p><b>Android:</b> open in Chrome, tap the <b>⋮</b> menu, then <b>Install app</b> or <b>Add to Home screen</b>.</p>
+    <button class="primary">OK</button>
+  </form>
+</dialog>
+
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
