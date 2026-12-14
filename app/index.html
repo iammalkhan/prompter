@@ -104,11 +104,22 @@
     </div>
 
     <div data-panel="captions">
-      <div class="row"><select id="edScript" aria-label="Script"></select><button id="edMake" class="chip">Make captions</button></div>
+      <button id="edListen" class="primary">Captions from my voice</button>
+      <label class="line">I speak
+        <select id="edLanguage"><option value="hi">Hindi (250 MB once)</option><option value="en">English (80 MB once)</option></select>
+      </label>
+      <p id="edHearing" class="muted"></p>
+      <b>Or time your own script</b>
+      <div class="row"><select id="edScript" aria-label="Script"></select><button id="edTapStart" class="chip">Tap to sync</button></div>
+      <div id="edTapBox" hidden>
+        <p id="edTapLine"></p>
+        <button id="edTap" class="primary"></button>
+        <button id="edTapStop" class="chip">Stop here</button>
+      </div>
       <label class="line">Look
         <select id="edStyle"><option value="yellow">Yellow</option><option value="white">White</option><option value="box">Black box</option></select>
       </label>
-      <p class="muted">Timing follows the pauses in your voice. To fix a line, move to the right moment and tap “Starts here”.</p>
+      <p class="muted">To fix a line’s timing, move to the right moment and tap “Starts here”.</p>
       <div id="edCaptions"></div>
     </div>
 

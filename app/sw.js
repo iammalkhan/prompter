@@ -1,6 +1,6 @@
 // Network first so updates arrive; cache so the app still opens offline.
-const CACHE = 'prompter-v5';
-const FILES = ['./', 'index.html', 'app.css', 'app.js', 'assets.js', 'editor.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'prompter-v6';
+const FILES = ['./', 'index.html', 'app.css', 'app.js', 'assets.js', 'editor.js', 'whisper.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

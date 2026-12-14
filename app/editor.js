@@ -35,8 +35,8 @@ function keptParts(from, to, cuts) {
   return parts;
 }
 
-/* Splits a script into short lines and spreads them over the spoken time, longer lines getting more. */
-function makeCaptions(script, spoken, maxWords = 6) {
+/* Splits a script into short caption lines. */
+function splitLines(script, maxWords = 6) {
   const lines = [];
   for (const sentence of script.split(/(?<=[।.!?…])\s+|\n+/)) {
     const words = sentence.trim().split(/\s+/).filter(Boolean);
@@ -45,24 +45,51 @@ function makeCaptions(script, spoken, maxWords = 6) {
     const each = Math.ceil(words.length / count);
     for (let i = 0; i < words.length; i += each) lines.push(words.slice(i, i + each).join(' '));
   }
-  const total = spoken.reduce((n, [a, b]) => n + b - a, 0);
-  const letters = lines.reduce((n, l) => n + l.length + 4, 0);
-  if (!total || !letters) return [];
-  /* Turns a position in "spoken seconds" into a time in the video. */
-  const at = (pos, isEnd) => {
-    for (const [a, b] of spoken) {
-      if (pos < b - a - 1e-6 || (isEnd && pos <= b - a + 1e-6)) return a + pos;
-      pos -= b - a;
+  return lines;
+}
+
+/* Cuts the spoken stretches into pieces the recogniser can take, breaking at pauses where possible. */
+function listenWindows(speech, duration, max = 28) {
+  const windows = [];
+  for (const [a, b] of speech.length ? speech : [[0, duration]]) {
+    for (let from = Math.max(0, a - 0.2); from < b; from += max) {
+      const to = Math.min(duration, from + max, b + 0.2);
+      const last = windows[windows.length - 1];
+      if (last && to - last[0] <= max) last[1] = to;
+      else windows.push([from, to]);
     }
-    return spoken[spoken.length - 1][1];
+  }
+  return windows;
+}
+
+/* Groups recognised words into caption lines that start and end with the voice. */
+function wordsToCaptions(words, maxWords = 6) {
+  const captions = [];
+  let line = [];
+  const close = () => {
+    if (line.length) captions.push({ start: line[0].start, end: line[line.length - 1].end + 0.3, text: line.map((w) => w.text).join(' ') });
+    line = [];
   };
-  let used = 0;
-  return lines.map((text) => {
-    const share = total * (text.length + 4) / letters;
-    const caption = { start: at(used, false), end: at(used + share, true), text };
-    used += share;
-    return caption;
+  for (const word of words) {
+    if (line.length && word.start - line[line.length - 1].end > 0.6) close();
+    line.push(word);
+    if (line.length >= maxWords || /[।.!?…]$/.test(word.text)) close();
+  }
+  close();
+  // Do not leave a lone word on its own line when it was said right after the one before.
+  for (let i = captions.length - 1; i > 0; i--) {
+    const c = captions[i], before = captions[i - 1];
+    if (!c.text.includes(' ') && c.start - (before.end - 0.3) < 0.4 && !/[।.!?]$/.test(before.text)) {
+      before.text += ` ${c.text}`;
+      before.end = c.end;
+      captions.splice(i, 1);
+    }
+  }
+  captions.forEach((c, i) => {
+    const next = captions[i + 1];
+    if (next) c.end = Math.min(c.end, next.start);
   });
+  return captions;
 }
 
 /* ---------- state ---------- */
@@ -115,7 +142,7 @@ async function openEditor(file) {
   ed = {
     file, video, master, voice, musicGain,
     duration: video.duration, trim: [0, video.duration], cuts: [], removePauses: false, markIn: null,
-    speech: [], heard: false, captions: [], captionStyle: 'yellow',
+    speech: [], sound: null, heard: false, captions: [], tapping: null, captionStyle: 'yellow',
     format: 'original', quality: 720, title: '', logo: null, items: [],
     music: '', musicBuffer: null, volume: 25, playing: false, exporting: null, sources: [], lastT: -1,
   };
@@ -139,6 +166,7 @@ async function openEditor(file) {
   try {
     const sound = await audio.decodeAudioData(await file.arrayBuffer());
     if (ed !== project) return;
+    ed.sound = sound;
     ed.speech = findSpeech(sound.getChannelData(0), sound.sampleRate);
     ed.heard = true;
   } catch {
@@ -149,6 +177,8 @@ async function openEditor(file) {
 
 function closeEditor() {
   if (!ed) return;
+  stopListening();
+  stopTapping();
   stopExport(true);
   pause();
   ed.voice.disconnect();
@@ -317,6 +347,7 @@ async function tick() {
     const next = !v.ended && list.find(([a]) => a > t);
     if (!next) {
       if (ed.exporting) return stopExport(false);
+      stopTapping();
       return pause();
     }
     // Jump over the cut. While exporting, hold the recorder so the jump is not recorded.
@@ -505,14 +536,116 @@ $('edMark').onclick = () => {
   }
   renderPanels();
 };
-$('edMake').onclick = () => {
-  const script = scripts.find((s) => s.id === Number($('edScript').value));
-  if (!script?.text.trim()) return toast('That script is empty.');
+/* ---------- captions from the voice ---------- */
+let listener = null, listening = false;
+
+function stopListening() {
+  if (!listening) return;
+  // Ending the worker is the only way to stop it mid-way; downloaded files stay cached.
+  listener.terminate();
+  listener = null;
+  finishListening('');
+}
+function finishListening(message) {
+  listening = false;
+  $('edListen').textContent = 'Captions from my voice';
+  $('edHearing').textContent = message;
+}
+/* The sound as the recogniser wants it: one channel, 16 kHz. */
+async function samplesAt16k(sound) {
+  const offline = new OfflineAudioContext(1, Math.ceil(sound.duration * 16000), 16000);
+  const source = offline.createBufferSource();
+  source.buffer = sound;
+  source.connect(offline.destination);
+  source.start();
+  return (await offline.startRendering()).getChannelData(0).slice();
+}
+$('edListen').onclick = async () => {
+  if (listening) return stopListening();
+  if (!ed.sound) return toast(ed.heard ? 'This video has no sound.' : 'Still reading the video. Try again in a moment.');
   if (ed.captions.length && !confirm('Replace the current captions?')) return;
-  const spoken = ed.speech.length ? ed.speech : [[ed.trim[0], ed.trim[1]]];
-  ed.captions = makeCaptions(script.text, spoken);
+  const project = ed;
+  pause();
+  listening = true;
+  $('edListen').textContent = 'Stop';
+  $('edHearing').textContent = 'Getting ready… the first time needs internet.';
+  const audioData = await samplesAt16k(ed.sound);
+  if (!listening || ed !== project) return;
+  if (!listener) listener = new Worker('whisper.js', { type: 'module' });
+  const failed = (detail) => {
+    console.error(detail);
+    listener?.terminate();
+    listener = null;
+    finishListening('Could not do it. Check the internet for the first download and free memory, or use “Tap to sync”.');
+  };
+  listener.onerror = (e) => failed(e.message);
+  listener.onmessage = ({ data }) => {
+    if (ed !== project) return;
+    if (data.type === 'download') $('edHearing').textContent = `Downloading the speech model… ${Math.round(data.done / 1e6)} of ${Math.round(data.total / 1e6)} MB`;
+    else if (data.type === 'listening') $('edHearing').textContent = `Listening… part ${data.done + 1} of ${data.total}. Keep the app open.`;
+    else if (data.type === 'error') failed(data.message);
+    else {
+      const captions = wordsToCaptions(data.words);
+      if (!captions.length) return finishListening('No words were recognised.');
+      ed.captions = captions;
+      finishListening('Done. Check the spelling below and fix any wrong words.');
+      renderPanels();
+      draw();
+    }
+  };
+  listener.postMessage({
+    audio: audioData, windows: listenWindows(ed.speech, ed.duration),
+    // The small model is needed for Hindi; the smaller one writes it in the wrong script.
+    model: $('edLanguage').value === 'hi' ? 'small' : 'base', language: $('edLanguage').value,
+  }, [audioData.buffer]);
+};
+
+/* ---------- tap to sync ---------- */
+function stopTapping() {
+  if (!ed?.tapping) return;
+  ed.tapping = null;
+  $('edTapBox').hidden = true;
   renderPanels();
-  draw();
+}
+$('edTapStart').onclick = async () => {
+  const script = scripts.find((s) => s.id === Number($('edScript').value));
+  const lines = splitLines(script?.text || '');
+  if (!lines.length) return toast('That script is empty.');
+  if (ed.captions.length && !confirm('Replace the current captions?')) return;
+  stopListening();
+  pause();
+  ed.captions = [];
+  ed.tapping = { lines, next: 0 };
+  $('edTapBox').hidden = false;
+  $('edTapLine').textContent = lines[0];
+  $('edTap').textContent = 'Tap when you hear this line start';
+  renderPanels();
+  ed.video.currentTime = ed.trim[0];
+  await play();
+};
+$('edTap').onclick = () => {
+  const job = ed.tapping;
+  if (!job) return;
+  if (!ed.playing) return play();
+  const t = ed.video.currentTime;
+  const previous = ed.captions[ed.captions.length - 1];
+  if (previous) previous.end = t;
+  ed.captions.push({ start: t, end: ed.trim[1], text: job.lines[job.next] });
+  job.next++;
+  $('edTapLine').textContent = job.lines[job.next] ?? 'All lines done. Tap “Finish” when the last line ends.';
+  $('edTap').textContent = job.next < job.lines.length ? 'Tap when you hear this line start' : 'Finish';
+  if (job.next > job.lines.length) {
+    ed.captions.pop();
+    ed.captions[ed.captions.length - 1].end = t;
+    pause();
+    stopTapping();
+  }
+};
+$('edTapStop').onclick = () => {
+  const last = ed.captions[ed.captions.length - 1];
+  if (last && ed.playing) last.end = Math.min(last.end, Math.max(last.start + 0.5, ed.video.currentTime));
+  pause();
+  stopTapping();
 };
 $('edStyle').onchange = (e) => { ed.captionStyle = e.target.value; draw(); };
 $('edFormat').onchange = (e) => { ed.format = e.target.value; draw(); };

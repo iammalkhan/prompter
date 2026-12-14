@@ -11,7 +11,7 @@ Recorded videos from the APK are saved in `Movies/Prompter`.
 
 The APK is signed with a key that is kept in this repository, so newer versions install over older ones. Because the key is public, only install APKs from this repository's releases page. If you have an APK from before this key was added, copy your scripts out and uninstall it once.
 
-**Edit video** on the home screen trims, removes pauses, adds captions from your script, pictures, sounds and music, and exports a new video.
+**Edit video** on the home screen trims, removes pauses, makes captions from your voice (Whisper, on the phone) or by tapping along to your script, adds pictures, sounds and music, and exports a new video.
 
 ## Folders
 

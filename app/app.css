@@ -167,3 +167,5 @@ label.file { display: inline-block; text-align: center; cursor: pointer; }
   #edTransport { grid-column: 1; grid-row: 3; }
   #edSide { grid-column: 2; grid-row: 2 / 4; }
 }
+#edTapBox { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--accent); border-radius: 12px; padding: 10px; }
+#edTapLine { font-size: 18px; font-weight: 650; }
