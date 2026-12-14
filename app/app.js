@@ -167,8 +167,20 @@ $('settingsBtn').onclick = () => { setPlaying(false); $('settings').showModal();
 $('slower').onclick = () => setSetting('wpm', Math.max(50, settings.wpm - 10));
 $('faster').onclick = () => setSetting('wpm', Math.min(300, settings.wpm + 10));
 
+/* ---------- screen rotation ---------- */
+/* mode: 'auto' follows the phone, 'portrait' / 'landscape' hold that way, 'off' leaves it to the phone settings. */
+function rotateScreen(mode) {
+  // The Android app can turn the screen even when auto-rotate is off.
+  if (window.AndroidSaver?.orientation) return AndroidSaver.orientation(mode);
+  // Browsers allow this only in some installed web apps (not on iPhone).
+  try {
+    if (mode === 'portrait' || mode === 'landscape') screen.orientation.lock(mode).catch(() => {});
+    else screen.orientation.unlock();
+  } catch { /* not supported */ }
+}
+
 /* ---------- camera ---------- */
-let stream = null, cameraRequest = 0;
+let stream = null, cameraRequest = 0, cameraUpright = true;
 
 function stopCamera() {
   cameraRequest++;
@@ -179,6 +191,7 @@ function stopCamera() {
 async function startCamera() {
   stopCamera();
   const request = cameraRequest;
+  cameraUpright = innerHeight > innerWidth;
   if (!navigator.mediaDevices?.getUserMedia) return toast('Camera needs an https:// address. You can still use the scrolling text.');
   const video = { facingMode: settings.facing, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
   let next;
@@ -213,6 +226,7 @@ async function openStage() {
   applySettings();
   history.pushState({ stage: true }, '');
   keepAwake();
+  rotateScreen(settings.format);
   await startCamera();
 }
 function closeStage() {
@@ -220,6 +234,7 @@ function closeStage() {
   stopRecording();
   setPlaying(false);
   stopCamera();
+  rotateScreen('off');
   wakeLock?.release().catch(() => {});
   wakeLock = null;
   $('settings').close();
@@ -228,7 +243,10 @@ function closeStage() {
 }
 $('openBtn').onclick = openStage;
 $('backBtn').onclick = () => history.back();
-window.onpopstate = () => { if (!$('stage').hidden) closeStage(); };
+window.onpopstate = () => {
+  if (!$('stage').hidden) closeStage();
+  else if (!$('editor').hidden && !leaveEditor()) history.pushState({ editor: true }, '');
+};
 $('flipBtn').onclick = async () => {
   setSetting('facing', settings.facing === 'user' ? 'environment' : 'user');
   await startCamera();
@@ -241,8 +259,12 @@ for (const b of $('format').children) {
   b.onclick = () => {
     cancelCountdown();
     setSetting('format', b.dataset.format);
-    const upright = $('stage').clientHeight > $('stage').clientWidth;
-    if (b.dataset.format === 'landscape' && upright) toast('Recording 16:9. For a wider, sharper picture, turn the phone sideways (rotation lock off).');
+    rotateScreen(settings.format);
+    if (b.dataset.format !== 'landscape') return;
+    // Give the screen a moment to turn before suggesting it.
+    setTimeout(() => {
+      if (!$('stage').hidden && innerHeight > innerWidth) toast('Turn the phone sideways for a wider, sharper picture (auto-rotate on).');
+    }, 1000);
   };
 }
 
@@ -341,11 +363,13 @@ $('recBtn').onclick = () => {
 };
 
 /* ---------- review & save ---------- */
-function showReview(blob) {
+function showReview(blob, edited = false) {
   if (!blob.size) return toast('Nothing was recorded.');
   const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-  take = { file: new File([blob], `prompter-${stamp}.${ext}`, { type: blob.type.split(';')[0] }), url: URL.createObjectURL(blob), saved: false };
+  const file = edited ? blob : new File([blob], `prompter-${stamp}.${ext}`, { type: blob.type.split(';')[0] });
+  take = { file, url: URL.createObjectURL(file), saved: false };
+  $('reviewEditBtn').hidden = edited;
   $('playback').src = take.url;
   $('review').showModal();
 }
@@ -399,6 +423,16 @@ function closeReview() {
   take = null;
 }
 $('discardBtn').onclick = closeReview;
+$('reviewEditBtn').onclick = () => {
+  if (saving) return;
+  if (!take.saved && !confirm('Edit without saving the original first? Tap Cancel to go back and save it.')) return;
+  const { file } = take;
+  take.saved = true;
+  closeReview();
+  // Leave the camera screen first, then open the editor.
+  addEventListener('popstate', () => setTimeout(() => openEditor(file)), { once: true });
+  history.back();
+};
 $('review').oncancel = (e) => { e.preventDefault(); closeReview(); };
 
 /* ---------- remotes, rotation, app lifecycle ---------- */
@@ -419,13 +453,13 @@ window.addEventListener('resize', () => {
     if ($('stage').hidden) return;
     layout();
     seek(offset);
-  }, 150);
+    // Reopen the camera so the picture matches the new orientation (not mid-recording).
+    if (!recorder && cameraUpright !== innerHeight > innerWidth) startCamera();
+  }, 250);
 });
 screen.orientation?.addEventListener?.('change', () => {
   if ($('stage').hidden) return;
   layout();
-  // Reopen the camera so the picture matches the new orientation (not mid-recording).
-  if (!recorder) startCamera();
 });
 
 document.addEventListener('visibilitychange', () => {

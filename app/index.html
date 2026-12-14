@@ -32,7 +32,11 @@
   <input id="title" type="text" placeholder="Title" autocomplete="off">
   <textarea id="text" placeholder="Type or paste your script here…"></textarea>
   <div id="stats" class="muted"></div>
-  <button id="openBtn" class="primary">Open camera</button>
+  <div class="home-actions">
+    <button id="openBtn" class="primary">Open camera</button>
+    <button id="editBtn" class="chip">Edit video</button>
+  </div>
+  <input id="videoPick" type="file" accept="video/*" hidden>
 </main>
 
 <!-- Prompter -->
@@ -69,6 +73,77 @@
   </div>
 </section>
 
+<!-- Video editor -->
+<section id="editor" hidden>
+  <header>
+    <button id="edBack" class="chip">‹ Back</button>
+    <span id="edLength" class="muted"></span>
+    <button id="edExport" class="primary">Export</button>
+  </header>
+  <div id="edView"><canvas id="edCanvas"></canvas></div>
+  <div id="edTransport">
+    <button id="edPlay" class="chip" aria-label="Play or pause">▶</button>
+    <input id="edSeek" type="range" min="0" step="0.05" aria-label="Position">
+    <span id="edTime" class="muted"></span>
+  </div>
+  <div id="edSide">
+    <nav id="edTabs" role="tablist">
+      <button data-tab="cut">Cut</button>
+      <button data-tab="captions">Captions</button>
+      <button data-tab="pictures">Pictures</button>
+      <button data-tab="sound">Sound</button>
+      <button data-tab="style">Style</button>
+    </nav>
+
+    <div data-panel="cut">
+      <label>Start <output id="edStartOut"></output><input id="edStart" type="range" min="0" step="0.05"></label>
+      <label>End <output id="edEndOut"></output><input id="edEnd" type="range" min="0" step="0.05"></label>
+      <label class="line">Remove long pauses <input id="edPauses" type="checkbox"></label>
+      <button id="edMark" class="chip"></button>
+      <div id="edCuts"></div>
+    </div>
+
+    <div data-panel="captions">
+      <div class="row"><select id="edScript" aria-label="Script"></select><button id="edMake" class="chip">Make captions</button></div>
+      <label class="line">Look
+        <select id="edStyle"><option value="yellow">Yellow</option><option value="white">White</option><option value="box">Black box</option></select>
+      </label>
+      <p class="muted">Timing follows the pauses in your voice. To fix a line, move to the right moment and tap “Starts here”.</p>
+      <div id="edCaptions"></div>
+    </div>
+
+    <div data-panel="pictures">
+      <b>Suggestions from your captions</b>
+      <div id="edIdeas"></div>
+      <button id="edAddAll" class="primary">Add all, with music</button>
+      <b>On your video</b>
+      <div id="edItems"></div>
+      <b>Library</b> <span class="muted">Tap to add at the current moment.</span>
+      <div id="edPictures"></div>
+      <label class="chip file">Add my own photo<input id="edPhoto" type="file" accept="image/*" hidden></label>
+    </div>
+
+    <div data-panel="sound">
+      <label class="line">Background music <select id="edMusic"></select></label>
+      <p id="edTuneIdea" class="muted"></p>
+      <label>Music volume <span></span><input id="edVolume" type="range" min="0" max="100" step="5"></label>
+      <input id="edOwnMusic" type="file" accept="audio/*" hidden>
+      <b>Sound effects</b>
+      <div id="edSounds"></div>
+    </div>
+
+    <div data-panel="style">
+      <label class="line">Shape
+        <select id="edFormat"><option value="original">Original</option><option value="portrait">9:16 Vertical</option><option value="landscape">16:9 Horizontal</option><option value="square">1:1 Square</option></select>
+      </label>
+      <label class="line">Quality <select id="edQuality"><option value="720">720p</option><option value="1080">1080p</option></select></label>
+      <label class="line">Title on top <input id="edTitle" type="text" placeholder="Optional"></label>
+      <div class="row"><label class="chip file">Choose logo<input id="edLogo" type="file" accept="image/*" hidden></label><button id="edLogoRemove" class="chip">Remove logo</button></div>
+    </div>
+  </div>
+  <div id="edBusy"><p id="edProgress"></p><button id="edCancel" class="chip">Cancel</button></div>
+</section>
+
 <dialog id="settings">
   <form method="dialog">
     <div class="row-head"><h2>Settings</h2><button class="chip">Done</button></div>
@@ -95,6 +170,7 @@
   <video id="playback" controls playsinline></video>
   <div class="actions">
     <button id="discardBtn" class="chip">Discard</button>
+    <button id="reviewEditBtn" class="chip">Edit</button>
     <button id="saveBtn" class="primary">Save video</button>
   </div>
 </dialog>
@@ -110,5 +186,7 @@
 
 <div id="toast" role="status" hidden></div>
 <script src="app.js"></script>
+<script src="assets.js"></script>
+<script src="editor.js"></script>
 </body>
 </html>

@@ -3,6 +3,8 @@ package com.prompter.app;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -12,6 +14,7 @@ import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -28,6 +31,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private WebView web;
     private PermissionRequest pending;
+    private ValueCallback<Uri[]> picking;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -56,6 +60,20 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            // Lets the editor pick a video, photo or music file from the phone.
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (picking != null) picking.onReceiveValue(null);
+                picking = callback;
+                try {
+                    startActivityForResult(params.createIntent(), 2);
+                } catch (Exception e) {
+                    picking = null;
+                    return false;
+                }
+                return true;
+            }
+
             @Override
             public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
@@ -96,6 +114,14 @@ public class MainActivity extends Activity {
         answerPending();
     }
 
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        if (code == 2 && picking != null) {
+            picking.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            picking = null;
+        }
+    }
+
     private WebResourceResponse asset(Uri url) {
         if (!HOST.equals(url.getHost())) return null;
         String path = url.getPath() == null ? "" : url.getPath().replaceFirst("^/", "");
@@ -122,6 +148,16 @@ public class MainActivity extends Activity {
     private class Saver {
         private Uri uri;
         private OutputStream out;
+
+        /** Turns the screen for the camera view, even if auto-rotate is off. */
+        @JavascriptInterface
+        public void orientation(String mode) {
+            final int wanted = "landscape".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : "portrait".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    : "auto".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                    : ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
+            runOnUiThread(() -> setRequestedOrientation(wanted));
+        }
 
         @JavascriptInterface
         public boolean begin(String name, String mime) {

@@ -9,7 +9,9 @@ A teleprompter with camera for your phone. Scrolls your script over the live pic
 
 Recorded videos from the APK are saved in `Movies/Prompter`.
 
-The APK is a test-signed build. To install a newer one you may need to uninstall the old one first, which removes saved scripts, so copy them out before.
+The APK is signed with a key that is kept in this repository, so newer versions install over older ones. Because the key is public, only install APKs from this repository's releases page. If you have an APK from before this key was added, copy your scripts out and uninstall it once.
+
+**Edit video** on the home screen trims, removes pauses, adds captions from your script, pictures, sounds and music, and exports a new video.
 
 ## Folders
 
