@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.prompter.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.prompter.app'
+        minSdk 29
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+        versionName "1.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+    // A fixed key, so that a new APK installs over the old one and keeps saved scripts.
+    // It is public on purpose (personal, sideloaded app): only install APKs from this repository's releases.
+    signingConfigs {
+        prompter {
+            storeFile file('../prompter.p12')
+            storeType 'pkcs12'
+            storePassword 'android'
+            keyAlias 'prompter'
+            keyPassword 'android'
+        }
+    }
+    buildTypes { debug { signingConfig signingConfigs.prompter } }
+    // The web app in /app is bundled into the APK, so it works offline.
+    sourceSets { main { assets.srcDirs = ['../../app'] } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
