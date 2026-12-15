@@ -147,7 +147,26 @@ public class MainActivity extends Activity {
     /** Receives a recorded video from the page in pieces and writes it to Movies/Prompter. */
     private class Saver {
         private Uri uri;
+        private Uri last;
         private OutputStream out;
+
+        /** Opens the Android share sheet for the video that was saved last. */
+        @JavascriptInterface
+        public boolean share() {
+            if (last == null) return false;
+            try {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("video/*");
+                send.putExtra(Intent.EXTRA_STREAM, last);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser = Intent.createChooser(send, "Share video");
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(() -> startActivity(chooser));
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
 
         /** Turns the screen for the camera view, even if auto-rotate is off. */
         @JavascriptInterface
@@ -194,6 +213,7 @@ public class MainActivity extends Activity {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Video.Media.IS_PENDING, 0);
                 getContentResolver().update(uri, values, null, null);
+                last = uri;
                 uri = null;
                 out = null;
                 return true;

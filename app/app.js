@@ -389,29 +389,42 @@ async function saveNative(file) {
   return AndroidSaver.end();
 }
 let saving = false;
+async function saveToPhone() {
+  if (saving) return false;
+  saving = true;
+  toast('Saving…');
+  const ok = await saveNative(take.file).catch(() => false);
+  saving = false;
+  if (ok && take) take.saved = take.inMovies = true;
+  return ok;
+}
 $('saveBtn').onclick = async () => {
   if (window.AndroidSaver) {
-    if (saving) return;
-    saving = true;
-    toast('Saving…');
-    const ok = await saveNative(take.file).catch(() => false);
-    saving = false;
-    if (ok && take) take.saved = true;
+    if (take.inMovies) return toast('Already saved in Movies/Prompter.');
+    const ok = await saveToPhone();
     return toast(ok ? 'Saved in Movies/Prompter.' : 'Could not save. Check free space and try again.');
-  }
-  if (navigator.canShare?.({ files: [take.file] })) {
-    try {
-      await navigator.share({ files: [take.file] });
-      take.saved = true;
-      return;
-    } catch (err) {
-      if (err.name === 'AbortError') return;
-    }
   }
   const a = Object.assign(document.createElement('a'), { href: take.url, download: take.file.name });
   a.click();
   take.saved = true;
   toast('Saved to Downloads.');
+};
+/* Share sheet: WhatsApp, Instagram, YouTube, Drive and so on. Works on the original or the edited video. */
+$('shareBtn').hidden = !window.AndroidSaver && !navigator.canShare;
+$('shareBtn').onclick = async () => {
+  if (window.AndroidSaver) {
+    // The file must exist on the phone before another app can read it.
+    if (!take.inMovies && !(await saveToPhone())) return toast('Could not prepare the video. Check free space.');
+    if (!AndroidSaver.share()) toast('No app found to share with.');
+    return;
+  }
+  if (!navigator.canShare?.({ files: [take.file] })) return toast('Sharing is not supported here. Use Save video.');
+  try {
+    await navigator.share({ files: [take.file] });
+    take.saved = true;
+  } catch (err) {
+    if (err.name !== 'AbortError') toast('Could not share. Use Save video.');
+  }
 };
 function closeReview() {
   if (saving) return;
