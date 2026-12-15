@@ -6,6 +6,10 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -23,6 +27,11 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.io.IOException;
 import java.io.OutputStream;
 
@@ -148,6 +157,8 @@ public class MainActivity extends Activity {
     private class Saver {
         private Uri uri;
         private Uri last;
+        private File raw;
+        private String wantedName, wantedMime;
         private OutputStream out;
 
         /** Opens the Android share sheet for the video that was saved last. */
@@ -181,14 +192,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean begin(String name, String mime) {
             try {
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.Video.Media.DISPLAY_NAME, name.replaceAll("[^A-Za-z0-9._-]", "_"));
-                values.put(MediaStore.Video.Media.MIME_TYPE, mime);
-                values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Prompter");
-                values.put(MediaStore.Video.Media.IS_PENDING, 1);
-                uri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
-                out = getContentResolver().openOutputStream(uri);
-                return out != null;
+                abort();
+                wantedName = name.replaceAll("[^A-Za-z0-9._-]", "_");
+                wantedMime = mime;
+                raw = new File(getCacheDir(), "incoming.tmp");
+                out = new FileOutputStream(raw);
+                return true;
             } catch (Exception e) {
                 abort();
                 return false;
@@ -206,20 +215,99 @@ public class MainActivity extends Activity {
             }
         }
 
+        /**
+         * The browser's recorder writes video in pieces with no total length, so other apps
+         * see only the first second. Rewrite it as a normal MP4 (no re-encoding), then store it.
+         */
         @JavascriptInterface
         public boolean end() {
+            File fixed = new File(getCacheDir(), "fixed.mp4");
             try {
                 out.close();
+                out = null;
+                File source = raw;
+                String name = wantedName;
+                String mime = wantedMime;
+                if (remux(raw, fixed)) {
+                    source = fixed;
+                    mime = "video/mp4";
+                    name = name.replaceAll("\\.[A-Za-z0-9]+$", "") + ".mp4";
+                }
                 ContentValues values = new ContentValues();
+                values.put(MediaStore.Video.Media.DISPLAY_NAME, name);
+                values.put(MediaStore.Video.Media.MIME_TYPE, mime);
+                values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Prompter");
+                values.put(MediaStore.Video.Media.IS_PENDING, 1);
+                uri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+                try (InputStream in = new FileInputStream(source);
+                     OutputStream dest = getContentResolver().openOutputStream(uri)) {
+                    byte[] buf = new byte[256 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) dest.write(buf, 0, n);
+                }
+                values.clear();
                 values.put(MediaStore.Video.Media.IS_PENDING, 0);
                 getContentResolver().update(uri, values, null, null);
                 last = uri;
                 uri = null;
-                out = null;
                 return true;
             } catch (Exception e) {
                 abort();
                 return false;
+            } finally {
+                raw.delete();
+                fixed.delete();
+            }
+        }
+
+        private boolean remux(File src, File dst) {
+            MediaExtractor ex = new MediaExtractor();
+            MediaMuxer mux = null;
+            boolean started = false;
+            try {
+                ex.setDataSource(src.getAbsolutePath());
+                mux = new MediaMuxer(dst.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                int[] map = new int[ex.getTrackCount()];
+                int used = 0;
+                for (int i = 0; i < map.length; i++) {
+                    MediaFormat f = ex.getTrackFormat(i);
+                    String m = f.getString(MediaFormat.KEY_MIME);
+                    if (m != null && (m.startsWith("video/") || m.startsWith("audio/"))) {
+                        map[i] = mux.addTrack(f);
+                        ex.selectTrack(i);
+                        used++;
+                    } else {
+                        map[i] = -1;
+                    }
+                }
+                if (used == 0) return false;
+                mux.start();
+                started = true;
+                ByteBuffer buf = ByteBuffer.allocate(8 * 1024 * 1024);
+                MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+                while (true) {
+                    int size = ex.readSampleData(buf, 0);
+                    if (size < 0) break;
+                    int flags = (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0
+                            ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                    info.set(0, size, ex.getSampleTime(), flags);
+                    mux.writeSampleData(map[ex.getSampleTrackIndex()], buf, info);
+                    ex.advance();
+                }
+                mux.stop();
+                started = false;
+                return dst.length() > 0;
+            } catch (Exception e) {
+                return false;
+            } finally {
+                ex.release();
+                try {
+                    if (mux != null) {
+                        if (started) mux.stop();
+                        mux.release();
+                    }
+                } catch (Exception ignored) {
+                }
             }
         }
 
@@ -229,6 +317,7 @@ public class MainActivity extends Activity {
             } catch (IOException ignored) {
             }
             if (uri != null) getContentResolver().delete(uri, null, null);
+            if (raw != null) raw.delete();
             out = null;
             uri = null;
         }
